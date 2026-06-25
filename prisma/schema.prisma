@@ -1,0 +1,313 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum LessonType {
+  VIDEO
+  ARTICLE
+  QUIZ
+  ASSIGNMENT
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum SubscriptionStatus {
+  FREE
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+}
+
+model User {
+  id       String  @id @default(cuid())
+  email    String  @unique
+  password String
+  name     String
+  avatar   String?
+  bio      String?
+  role     Role    @default(STUDENT)
+  isActive Boolean @default(true)
+
+  subscription Subscription?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  courses         Course[]           @relation("InstructorCourses")
+  enrollments     Enrollment[]
+  progress        Progress[]
+  submissions     Submission[]
+  recommendations AIRecommendation[]
+  reviews         Review[]
+  certificates    Certificate[]
+
+  // ✅ AI MODULE
+  aiChats    AIChat[]
+  aiMemories AIMemory[]
+  aiUsages   AIUsage[]
+}
+
+model Subscription {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  stripeCustomerId String?
+  stripeSubId      String?
+
+  status String @default("FREE")
+
+  currentPeriodEnd DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Category {
+  id      String   @id @default(cuid())
+  name    String   @unique
+  courses Course[]
+}
+
+model Course {
+  id          String  @id @default(cuid())
+  title       String
+  slug        String  @unique
+  description String
+  thumbnail   String?
+  published   Boolean @default(false)
+
+  level DifficultyLevel @default(BEGINNER)
+  price Float           @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  instructorId String
+  instructor   User   @relation("InstructorCourses", fields: [instructorId], references: [id])
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  modules           Module[]
+  enrollments       Enrollment[]
+  quizzes           Quiz[]
+  reviews           Review[]
+  certificates      Certificate[]
+  aiRecommendations AIRecommendation[]
+
+  // ✅ AI RELATION
+  aiChats    AIChat[]
+  aiMemories AIMemory[]
+}
+
+model Module {
+  id    String @id @default(cuid())
+  title String
+  order Int
+
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id])
+
+  lessons Lesson[]
+}
+
+model Lesson {
+  id          String     @id @default(cuid())
+  title       String
+  content     String?
+  videoUrl    String?
+  type        LessonType
+  durationMin Int?
+  order       Int
+
+  moduleId String
+  module   Module @relation(fields: [moduleId], references: [id])
+
+  progress Progress[]
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  userId      String
+  courseId    String
+  progressPct Float    @default(0)
+  completed   Boolean  @default(false)
+  enrolledAt  DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@unique([userId, courseId])
+}
+
+model Progress {
+  id          String   @id @default(cuid())
+  userId      String
+  lessonId    String
+  completed   Boolean  @default(false)
+  watchedTime Int?
+  updatedAt   DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id])
+  lesson Lesson @relation(fields: [lessonId], references: [id])
+
+  @@unique([userId, lessonId])
+}
+
+model Quiz {
+  id          String @id @default(cuid())
+  title       String
+  passingMark Int    @default(70)
+
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id])
+
+  questions   Question[]
+  submissions Submission[]
+}
+
+model Question {
+  id          String  @id @default(cuid())
+  text        String
+  options     Json
+  answer      String
+  explanation String?
+
+  quizId String
+  quiz   Quiz   @relation(fields: [quizId], references: [id])
+}
+
+model Submission {
+  id        String   @id @default(cuid())
+  userId    String
+  quizId    String
+  score     Int
+  answers   Json
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+  quiz Quiz @relation(fields: [quizId], references: [id])
+}
+
+model Review {
+  id      String  @id @default(cuid())
+  rating  Int
+  comment String?
+
+  userId    String
+  courseId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@unique([userId, courseId])
+}
+
+model Certificate {
+  id            String @id @default(cuid())
+  certificateNo String @unique
+
+  userId   String
+  courseId String
+  issuedAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+}
+
+model AIChat {
+  id       String  @id @default(cuid())
+  userId   String
+  courseId String?
+
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id])
+  course Course? @relation(fields: [courseId], references: [id])
+
+  messages AIMemory[]
+
+  @@index([userId])
+}
+
+model AIMemory {
+  id String @id @default(cuid())
+
+  userId   String
+  chatId   String?
+  courseId String?
+
+  role    String // "user" | "assistant" | "system"
+  content String
+
+  type  String? // "chat" | "memory" | "summary"
+  topic String?
+
+  isMemory Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id])
+  chat   AIChat? @relation(fields: [chatId], references: [id])
+  course Course? @relation(fields: [courseId], references: [id])
+
+  @@index([userId])
+  @@index([chatId])
+}
+
+model AIUsage {
+  id String @id @default(cuid())
+
+  userId String
+  chatId String?
+
+  endpoint String
+  model    String?
+
+  promptTokens     Int
+  completionTokens Int
+  totalTokens      Int
+
+  cost Float?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([chatId])
+}
+
+model AIRecommendation {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  score     Float?
+  reason    String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@unique([userId, courseId])
+}
